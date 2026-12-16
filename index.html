@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DJI Preview</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="library">
+      <header class="topbar">
+        <div class="source">
+          <select id="source" aria-label="素材来源"></select>
+          <button id="choose" class="btn">选择目录…</button>
+          <button id="rescan" class="btn icon" title="重新扫描" aria-label="重新扫描">
+            <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
+          </button>
+        </div>
+        <nav class="tabs" role="tablist">
+          <button role="tab" data-tab="videos" class="active">视频<span id="count-videos"></span></button>
+          <button role="tab" data-tab="photos">照片<span id="count-photos"></span></button>
+        </nav>
+        <div class="sort">
+          <select id="sort" aria-label="排序方式">
+            <option value="time">按拍摄时间</option>
+            <option value="record">按录制编号</option>
+          </select>
+          <button id="order" class="btn icon" title="切换升序/降序" aria-label="切换排序方向">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+          </button>
+        </div>
+      </header>
+      <div id="banner" class="banner" hidden></div>
+      <div id="progress" class="progress" hidden>
+        <div class="progress-bar"><div></div></div>
+        <span></span>
+      </div>
+      <main id="grid" class="grid-wrap"></main>
+      <div id="selbar" class="selbar" hidden>
+        <span id="sel-count"></span>
+        <button id="sel-all" class="btn ghost small" title="全选 (⌘A)">全选</button>
+        <button id="sel-clear" class="btn ghost small" title="取消选择 (Esc)">取消选择</button>
+        <button id="sel-export" class="btn small" title="导出为 MP4 (⌘E)">导出…</button>
+        <label class="sel-confirm" title="关闭后直接移到废纸篓，仍可按 ⌘Z 撤销"><input id="sel-confirm" type="checkbox" /> 删除前确认</label>
+        <button id="sel-trash" class="btn danger" title="移到废纸篓 (⌘⌫)">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+          移到废纸篓
+        </button>
+      </div>
+    </div>
+
+    <section id="player" class="player" hidden>
+      <header class="player-top">
+        <button id="p-back" class="btn ghost" title="返回 (Esc)">
+          <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+          相册
+        </button>
+        <div class="player-title">
+          <strong id="p-title"></strong>
+          <span id="p-meta"></span>
+        </div>
+        <span id="p-info" class="info-chip" hidden></span>
+        <div class="seg-control" role="radiogroup" aria-label="画质">
+          <button id="q-lrf" role="radio">流畅预览</button>
+          <button id="q-mp4" role="radio">原画</button>
+        </div>
+      </header>
+      <div id="p-stage" class="stage">
+        <video id="video-a" playsinline preload="auto"></video>
+        <video id="video-b" playsinline preload="auto"></video>
+        <div id="p-osd" class="osd" hidden></div>
+        <div id="p-note" class="stage-note" role="status" hidden></div>
+        <div id="p-spinner" class="spinner" hidden></div>
+        <div id="p-error" class="stage-error" hidden></div>
+      </div>
+      <footer class="controls">
+        <div id="p-timeline" class="timeline" role="slider" tabindex="-1" aria-label="播放进度">
+          <div class="track">
+            <div class="fill"></div>
+            <div class="seams"></div>
+          </div>
+          <div class="range" hidden></div>
+          <div class="knob"></div>
+          <div class="hover-tip" hidden></div>
+        </div>
+        <div class="control-row">
+          <button id="p-prev" class="btn icon ghost" title="上一个视频 (⇧P)" aria-label="上一个视频">
+            <svg viewBox="0 0 24 24"><path class="solid" d="M18 6v12l-9-6z" /><path d="M6 6v12" /></svg>
+          </button>
+          <button id="p-play" class="btn icon round" title="播放/暂停 (空格)" aria-label="播放">
+            <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" /></svg>
+            <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" /></svg>
+          </button>
+          <button id="p-next" class="btn icon ghost" title="下一个视频 (⇧N)" aria-label="下一个视频">
+            <svg viewBox="0 0 24 24"><path class="solid" d="M6 6v12l9-6z" /><path d="M18 6v12" /></svg>
+          </button>
+          <span id="p-time" class="time">0:00 / 0:00</span>
+          <span id="p-seg" class="seg-label"></span>
+          <button id="p-in" class="btn icon ghost" title="把当前位置设为片段起点 (I)" aria-label="设为起点">
+            <svg viewBox="0 0 24 24"><path d="M10 5H6v14h4M13 12h6M16 9l3 3-3 3" /></svg>
+          </button>
+          <button id="p-out" class="btn icon ghost" title="把当前位置设为片段终点 (O)" aria-label="设为终点">
+            <svg viewBox="0 0 24 24"><path d="M14 5h4v14h-4M11 12H5M8 9l-3 3 3 3" /></svg>
+          </button>
+          <span id="p-range" class="range-chip" hidden>
+            <span></span>
+            <button class="btn icon ghost" title="清除片段 (X)" aria-label="清除片段">
+              <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" /></svg>
+            </button>
+          </span>
+          <span class="spacer"></span>
+          <div class="volume">
+            <button id="p-mute" class="btn icon ghost" title="静音 (M)，音量 (↑ ↓)" aria-label="静音">
+              <svg viewBox="0 0 24 24">
+                <path class="solid" d="M4 9h4l5-4v14l-5-4H4z" />
+                <path class="wave1" d="M16 9.5a3.5 3.5 0 0 1 0 5" />
+                <path class="wave2" d="M18.5 7a7 7 0 0 1 0 10" />
+                <path class="cross" d="M16 9l5 6M21 9l-5 6" />
+              </svg>
+            </button>
+            <input id="p-volume" type="range" min="0" max="1" step="0.05" aria-label="音量" />
+          </div>
+          <select id="p-rate" class="rate" title="播放速度 (&lt; &gt;)" aria-label="播放速度"></select>
+          <button id="p-osd-toggle" class="btn ghost small toggle" title="显示 DJI 拍摄参数 (.SRT)，快捷键 T" aria-pressed="false" hidden>参数</button>
+          <button id="p-export" class="btn ghost small" title="导出为 MP4 (⌘E)">导出</button>
+          <button id="p-reveal" class="btn ghost small" title="在 Finder 中显示当前分段">Finder</button>
+          <button id="p-trash" class="btn ghost small" title="将整段视频（含所有分段、.LRF、.SRT）移到废纸篓 (⌘⌫)">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+            删除
+          </button>
+          <button id="p-fs" class="btn icon ghost" title="全屏 (F)" aria-label="全屏">
+            <svg class="i-enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+            <svg class="i-exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <section id="lightbox" class="lightbox" hidden>
+      <header class="player-top">
+        <button id="lb-back" class="btn ghost" title="返回 (Esc)">
+          <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+          相册
+        </button>
+        <div class="player-title">
+          <strong id="lb-title"></strong>
+          <span id="lb-meta"></span>
+        </div>
+        <span id="lb-exif" class="info-chip" hidden></span>
+        <button id="lb-zoom" class="btn ghost small zoom-chip" title="放大到 100% (空格)">100%</button>
+        <button id="lb-reveal" class="btn ghost small">在 Finder 中显示</button>
+        <button id="lb-trash" class="btn ghost small" title="将照片（含 .DNG）移到废纸篓 (⌘⌫)">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+          删除
+        </button>
+      </header>
+      <div class="lb-stage">
+        <button id="lb-prev" class="lb-nav prev" aria-label="上一张"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg></button>
+        <img id="lb-img" alt="" />
+        <button id="lb-next" class="lb-nav next" aria-label="下一张"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
+      </div>
+    </section>
+
+    <div id="export-menu" class="export-menu" role="menu" hidden></div>
+    <div id="export-panel" class="export-panel" role="status" hidden>
+      <div class="export-head">
+        <span id="export-title"></span>
+        <span id="export-pct"></span>
+      </div>
+      <div class="bar"><div></div></div>
+      <button id="export-cancel" class="btn ghost small">取消导出</button>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <span></span>
+      <button class="btn ghost small"></button>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
