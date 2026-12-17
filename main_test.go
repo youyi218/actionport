@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -157,5 +158,47 @@ func TestConfirmClose_DialogErrorAllowsClose(t *testing.T) {
 	}
 	if ctx.Err() == nil {
 		t.Fatal("expected export to be canceled on dialog error")
+	}
+}
+
+func TestConfirmClose_Importing(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(done)
+	}()
+	c := &Card{importCancel: cancel, importDone: done}
+	for _, button := range []int{0, 1} {
+		var msg string
+		allow := c.confirmClose(nil, func(o mygo.MessageOptions) (mygo.MessageResult, error) {
+			msg = o.Message
+			return mygo.MessageResult{Button: button}, nil
+		})
+		if !strings.Contains(msg, "导入") {
+			t.Errorf("dialog says %q", msg)
+		}
+		if allow != (button == 1) || (ctx.Err() != nil) != (button == 1) {
+			t.Errorf("button %d: allow %v, canceled %v", button, allow, ctx.Err() != nil)
+		}
+	}
+}
+
+func TestWithin(t *testing.T) {
+	for _, tc := range []struct {
+		path, dir string
+		want      bool
+	}{
+		{"/Volumes/SD_Card", "/Volumes/SD_Card", true},
+		{"/Volumes/SD_Card/DCIM/DJI_001", "/Volumes/SD_Card", true},
+		{"/Volumes/SD_Card 1/DCIM", "/Volumes/SD_Card", false},
+		{"/Volumes/SD_Card2", "/Volumes/SD_Card", false},
+		{"/Users/me/Movies", "/Volumes/SD_Card", false},
+		{"", "/Volumes/SD_Card", false},
+		{"/Volumes/..x/y", "/Volumes", true},
+	} {
+		if got := within(tc.path, tc.dir); got != tc.want {
+			t.Errorf("within(%q, %q) = %v", tc.path, tc.dir, got)
+		}
 	}
 }

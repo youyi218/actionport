@@ -4,6 +4,28 @@ import { bind, event, type Channel } from "mygo-runtime";
 
 // ---- Types ----
 
+/** CardInfo describes a card that is about to be formatted. */
+export interface CardInfo {
+  name: string;
+  mount: string;
+  size: number;
+  used: number;
+  /**
+   * Trashed is how many files deleted from the card are still in its
+   * trash; formatting removes them for good.
+   */
+  trashed: number;
+  /** Problem says why the card cannot be formatted here, or is "". */
+  problem: string;
+}
+
+export interface Count {
+  videos: number;
+  photos: number;
+  files: number;
+  size: number;
+}
+
 export interface Estimate {
   presetId: string;
   size: number;
@@ -39,6 +61,18 @@ export interface ExportResult {
   sourceSize: number;
   /** Failed has a message for each clip that could not be exported. */
   failed: string[];
+}
+
+/** FormatResult reports a FormatCard call. */
+export interface FormatResult {
+  name: string;
+  /** Mount is where the formatted card is mounted, "" if it is not. */
+  mount: string;
+  free: number;
+}
+
+export interface ImporterOptions {
+  again: boolean;
 }
 
 export interface Info {
@@ -93,12 +127,43 @@ export interface Photo {
   size: number;
 }
 
+export interface Plan {
+  source: string;
+  dest: string;
+  total: Count;
+  new: Count;
+  done: Count;
+  missing: Count;
+  unchecked: Count;
+  days: string[];
+  free: number;
+}
+
 export interface Preset {
   id: string;
   label: string;
   detail: string;
   suffix: string;
   height: number;
+}
+
+export interface Progress {
+  file: string;
+  checking: boolean;
+  copied: number;
+  toCopy: number;
+  fraction: number;
+}
+
+export interface Result {
+  canceled: boolean;
+  dest: string;
+  copied: Count;
+  done: Count;
+  missing: Count;
+  failed: string[];
+  stopped: string;
+  complete: boolean;
 }
 
 /** ScanProgress reports ffprobe progress during a scan. */
@@ -192,8 +257,21 @@ export interface Volume {
 export const Card = {
   /** CancelExport stops the running export; its unfinished file is removed. */
   cancelExport: bind<[], void>("Card.CancelExport", () => []),
+  /** CancelImport stops the running import; what it finished stays. */
+  cancelImport: bind<[], void>("Card.CancelImport", () => []),
+  /**
+   * CardInfo tells what formatting the card at source, one of Volumes, would
+   * erase, and whether it may be formatted.
+   */
+  cardInfo: bind<[string], CardInfo>("Card.CardInfo", (source: string) => [source]),
   /** ChooseDirectory asks for a folder; "" when canceled. */
   chooseDirectory: bind<[], string>("Card.ChooseDirectory", () => []),
+  /** ChooseImportDir asks for the folder imports go to; "" when canceled. */
+  chooseImportDir: bind<[string], string>("Card.ChooseImportDir", (current: string) => [current]),
+  /** DefaultImportDir is where imports go until the user picks another folder. */
+  defaultImportDir: bind<[], string>("Card.DefaultImportDir", () => []),
+  /** EjectCard ejects the memory card mounted at mount. */
+  ejectCard: bind<[string], void>("Card.EjectCard", (mount: string) => [mount]),
   /** EstimateExport estimates how big the clips would be in each format. */
   estimateExport: bind<[string[], Options], Estimate[]>("Card.EstimateExport", (ids: string[], opts: Options) => [ids, opts]),
   /**
@@ -204,6 +282,18 @@ export const Card = {
   export: bind<[string[], string, Options, Channel<ExportProgress>], ExportResult>("Card.Export", (ids: string[], presetID: string, opts: Options, progress: Channel<ExportProgress>) => [ids, presetID, opts, progress]),
   /** ExportPresets lists the formats clips can be exported to, the default first. */
   exportPresets: bind<[], Preset[]>("Card.ExportPresets", () => []),
+  /**
+   * FormatCard erases everything on the card at source, one of Volumes, and
+   * gives it a fresh file system of the same kind and name. It refuses while
+   * the card is being imported or exported from.
+   */
+  formatCard: bind<[string], FormatResult>("Card.FormatCard", (source: string) => [source]),
+  /**
+   * Import copies everything on the card at source, one of Volumes, into a
+   * folder per shooting day in dest and checks each copy. It only reads the
+   * card. CancelImport stops it.
+   */
+  import: bind<[string, string, ImporterOptions, Channel<Progress>], Result>("Card.Import", (source: string, dest: string, opts: ImporterOptions, progress: Channel<Progress>) => [source, dest, opts, progress]),
   /** IsFullScreen reports whether the calling window is in full screen. */
   isFullScreen: bind<[], boolean>("Card.IsFullScreen", () => []),
   /**
@@ -211,6 +301,8 @@ export const Card = {
    * length, size) from its EXIF.
    */
   photoInfo: bind<[string], Info>("Card.PhotoInfo", (id: string) => [id]),
+  /** PlanImport tells what importing the card at source into dest would copy. */
+  planImport: bind<[string, string], Plan>("Card.PlanImport", (source: string, dest: string) => [source, dest]),
   /** RevealInFinder selects path in a Finder window. */
   revealInFinder: bind<[string], void>("Card.RevealInFinder", (path: string) => [path]),
   /**
@@ -240,7 +332,10 @@ export const Card = {
 
 /** Events sent by the Go side. Subscribe with `events.name.on(listener)`. */
 export const events = {
-  /** actionEvent delivers Edit-menu commands ("undo", "trash", "selectAll") to the page. */
+  /**
+   * actionEvent delivers menu commands to the page: "undo", "trash",
+   * "selectAll", "import" and "format".
+   */
   cardAction: event<string>("card:action"),
   /** confirmTrashEvent tells the page when "删除前确认" is toggled from the menu bar. */
   cardConfirmTrash: event<boolean>("card:confirm-trash"),

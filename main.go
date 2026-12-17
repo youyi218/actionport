@@ -6,17 +6,22 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
 
+	"dji-preview/internal/disk"
 	"dji-preview/internal/exif"
 	"dji-preview/internal/export"
 	"dji-preview/internal/ff"
+	"dji-preview/internal/importer"
 	"dji-preview/internal/library"
 	"dji-preview/internal/server"
 	"dji-preview/internal/trash"
@@ -42,15 +47,26 @@ type Card struct {
 
 	// exportMu allows one export run at a time; exportCancel stops it and
 	// exportDone closes once the run has cleaned up.
-	exportMu      sync.Mutex
-	exportCancel  context.CancelFunc
-	exportDone    chan struct{}
+	exportMu     sync.Mutex
+	exportCancel context.CancelFunc
+	exportDone   chan struct{}
+	exportRoot   string // the folder the running export reads from
+	// The same for imports, which can run next to an export.
+	importMu     sync.Mutex
+	importCancel context.CancelFunc
+	importDone   chan struct{}
+	// formatMu allows one format at a time; formatting is the card's mount
+	// point while it is being formatted, when nothing may start on it.
+	formatMu   sync.Mutex
+	formatting string
+
 	closingPrompt bool
 	sessionEnding bool
 }
 
 var (
-	// actionEvent delivers Edit-menu commands ("undo", "trash", "selectAll") to the page.
+	// actionEvent delivers menu commands to the page: "undo", "trash",
+	// "selectAll", "import" and "format".
 	actionEvent = mygo.NewEvent[string]("card:action")
 	// confirmTrashEvent tells the page when "删除前确认" is toggled from the menu bar.
 	confirmTrashEvent = mygo.NewEvent[bool]("card:confirm-trash")
@@ -542,13 +558,19 @@ func (c *Card) Export(ctx context.Context, ids []string, presetID string, opts e
 	defer cancel()
 	done := make(chan struct{})
 	c.mu.Lock()
+	if c.formatting != "" && within(lib.Root, c.formatting) {
+		c.mu.Unlock()
+		return res, errors.New("存储卡正在格式化")
+	}
 	c.exportCancel = cancel
 	c.exportDone = done
+	c.exportRoot = lib.Root
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
 		c.exportCancel = nil
 		c.exportDone = nil
+		c.exportRoot = ""
 		c.mu.Unlock()
 		close(done)
 	}()
@@ -593,30 +615,267 @@ func (c *Card) CancelExport() {
 	}
 }
 
-// stopExport cancels any running export and waits briefly for it to clean up
-// its temporary and partial files.
-func (c *Card) stopExport(timeout time.Duration) {
+// DefaultImportDir is where imports go until the user picks another folder.
+func (c *Card) DefaultImportDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, "Movies", "DJI 素材"), nil
+}
+
+// ChooseImportDir asks for the folder imports go to; "" when canceled.
+func (c *Card) ChooseImportDir(ctx context.Context, current string) (string, error) {
+	// The panel opens at the closest folder that exists.
+	for current != "" && filepath.Dir(current) != current {
+		if st, err := os.Stat(current); err == nil && st.IsDir() {
+			break
+		}
+		current = filepath.Dir(current)
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:            mygo.CallerWindow(ctx),
+		Title:             "导入到文件夹",
+		Message:           "素材会按拍摄日期放进这个文件夹",
+		DefaultPath:       current,
+		ButtonLabel:       "导入到这里",
+		Directory:         true,
+		CreateDirectories: true,
+	})
+	if err != nil || len(paths) == 0 {
+		return "", err
+	}
+	return paths[0], nil
+}
+
+// PlanImport tells what importing the card at source into dest would copy.
+func (c *Card) PlanImport(ctx context.Context, source, dest string) (importer.Plan, error) {
+	return importer.MakePlan(ctx, source, dest)
+}
+
+// Import copies everything on the card at source, one of Volumes, into a
+// folder per shooting day in dest and checks each copy. It only reads the
+// card. CancelImport stops it.
+func (c *Card) Import(source, dest string, opts importer.Options, progress *mygo.Channel[importer.Progress]) (importer.Result, error) {
+	none := importer.Result{Dest: dest, Failed: []string{}}
+	if !slices.ContainsFunc(c.Volumes(), func(v Volume) bool { return v.Path == source }) {
+		return none, errors.New("找不到存储卡，可能已拔出")
+	}
+	if !c.importMu.TryLock() {
+		return none, errors.New("正在导入，请等它完成或取消后再试")
+	}
+	defer c.importMu.Unlock()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
 	c.mu.Lock()
-	cancel := c.exportCancel
-	done := c.exportDone
+	if c.formatting != "" {
+		c.mu.Unlock()
+		return none, errors.New("存储卡正在格式化")
+	}
+	c.importCancel, c.importDone = cancel, done
 	c.mu.Unlock()
-	if cancel == nil {
-		return
+	defer func() {
+		c.mu.Lock()
+		c.importCancel, c.importDone = nil, nil
+		c.mu.Unlock()
+		close(done)
+	}()
+	defer keepAwake()()
+
+	res, err := importer.Run(ctx, source, dest, opts, func(p importer.Progress) { _ = progress.Send(p) })
+	for _, f := range res.Failed {
+		log.Printf("import: %s", f)
 	}
-	cancel()
-	if done == nil || timeout <= 0 {
-		return
-	}
-	t := time.NewTimer(timeout)
-	defer t.Stop()
-	select {
-	case <-done:
-	case <-t.C:
+	return res, err
+}
+
+// CancelImport stops the running import; what it finished stays.
+func (c *Card) CancelImport() {
+	c.mu.Lock()
+	cancel := c.importCancel
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
 	}
 }
 
-func confirmCloseExportOptions(parent *mygo.Window) mygo.MessageOptions {
-	return mygo.MessageOptions{
+// CardInfo describes a card that is about to be formatted.
+type CardInfo struct {
+	Name  string `json:"name"`
+	Mount string `json:"mount"`
+	Size  int64  `json:"size"`
+	Used  int64  `json:"used"`
+	// Trashed is how many files deleted from the card are still in its
+	// trash; formatting removes them for good.
+	Trashed int `json:"trashed"`
+	// Problem says why the card cannot be formatted here, or is "".
+	Problem string `json:"problem"`
+}
+
+// FormatResult reports a FormatCard call.
+type FormatResult struct {
+	Name string `json:"name"`
+	// Mount is where the formatted card is mounted, "" if it is not.
+	Mount string `json:"mount"`
+	Free  int64  `json:"free"`
+}
+
+// within reports whether path is dir or inside it.
+func within(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
+}
+
+// cardMount is the mount point of the card whose DCIM folder is source, one
+// of Volumes.
+func (c *Card) cardMount(source string) (string, error) {
+	if !slices.ContainsFunc(c.Volumes(), func(v Volume) bool { return v.Path == source }) {
+		return "", errors.New("找不到存储卡，可能已拔出")
+	}
+	return filepath.Dir(source), nil
+}
+
+// CardInfo tells what formatting the card at source, one of Volumes, would
+// erase, and whether it may be formatted.
+func (c *Card) CardInfo(ctx context.Context, source string) (CardInfo, error) {
+	mount, err := c.cardMount(source)
+	if err != nil {
+		return CardInfo{}, err
+	}
+	d, err := disk.Info(ctx, mount)
+	if err != nil {
+		return CardInfo{}, err
+	}
+	info := CardInfo{Name: filepath.Base(mount), Mount: mount, Size: d.Size, Used: max(0, d.Size-d.Free), Trashed: disk.Trashed(mount)}
+	if err := d.Erasable(mount); err != nil {
+		info.Problem = err.Error()
+	}
+	return info, nil
+}
+
+// FormatCard erases everything on the card at source, one of Volumes, and
+// gives it a fresh file system of the same kind and name. It refuses while
+// the card is being imported or exported from.
+func (c *Card) FormatCard(ctx context.Context, source string) (FormatResult, error) {
+	mount, err := c.cardMount(source)
+	if err != nil {
+		return FormatResult{}, err
+	}
+	if !c.formatMu.TryLock() {
+		return FormatResult{}, errors.New("正在格式化，请稍候")
+	}
+	defer c.formatMu.Unlock()
+	d, err := disk.Info(ctx, mount)
+	if err != nil {
+		return FormatResult{}, err
+	}
+	if err := d.Erasable(mount); err != nil {
+		return FormatResult{}, err
+	}
+
+	// No deletion or undo may run on the card while it is erased.
+	c.opMu.Lock()
+	defer c.opMu.Unlock()
+	c.mu.Lock()
+	switch {
+	case c.importCancel != nil:
+		c.mu.Unlock()
+		return FormatResult{}, errors.New("正在导入，请等导入完成后再格式化")
+	case c.exportCancel != nil && within(c.exportRoot, mount):
+		c.mu.Unlock()
+		return FormatResult{}, errors.New("正在从这张卡导出视频，请等导出完成后再格式化")
+	}
+	c.formatting = mount
+	// Let go of the card: stop a scan, and serve nothing from it.
+	if c.scanCancel != nil {
+		c.scanCancel()
+	}
+	if c.lib != nil && within(c.lib.Root, mount) {
+		c.lib = &library.Library{Root: c.lib.Root, Clips: []library.LogicalClip{}, Photos: []library.Photo{}, Warnings: []string{}}
+		c.libGen++
+		c.media.SetLibrary(c.lib)
+		c.trash.Forget() // what it moved to the card's trash is erased too
+	}
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.formatting = ""
+		c.mu.Unlock()
+	}()
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+	defer cancel()
+	after, err := disk.Erase(ctx, d)
+	if err != nil {
+		log.Printf("format %s: %v", mount, err)
+		return FormatResult{}, err
+	}
+	log.Printf("formatted %s (%s)", mount, d.DeviceIdentifier)
+	res := FormatResult{Name: d.Name(), Mount: after}
+	if after != "" {
+		if e, err := disk.Info(ctx, after); err == nil {
+			res.Free = e.Free
+		}
+	}
+	return res, nil
+}
+
+// EjectCard ejects the memory card mounted at mount.
+func (c *Card) EjectCard(ctx context.Context, mount string) error {
+	d, err := disk.Info(ctx, mount)
+	if err != nil {
+		return err
+	}
+	if filepath.Clean(d.MountPoint) != filepath.Clean(mount) || d.OSInternalMedia || !d.Ejectable {
+		return errors.New("这不是可以推出的存储卡")
+	}
+	return disk.Eject(ctx, mount)
+}
+
+// keepAwake keeps the Mac from going to sleep by itself until the returned
+// function is called or the app ends. Best effort.
+func keepAwake() func() {
+	cmd := exec.Command("/usr/bin/caffeinate", "-i", "-w", strconv.Itoa(os.Getpid()))
+	if err := cmd.Start(); err != nil {
+		log.Printf("caffeinate: %v", err)
+		return func() {}
+	}
+	return func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	}
+}
+
+// stopRuns cancels any running export and import and waits briefly for them
+// to clean up their temporary and partial files.
+func (c *Card) stopRuns(timeout time.Duration) {
+	c.mu.Lock()
+	cancels := []context.CancelFunc{c.exportCancel, c.importCancel}
+	dones := []chan struct{}{c.exportDone, c.importDone}
+	c.mu.Unlock()
+	for _, cancel := range cancels {
+		if cancel != nil {
+			cancel()
+		}
+	}
+	t := time.NewTimer(timeout)
+	defer t.Stop()
+	for _, done := range dones {
+		if done == nil {
+			continue
+		}
+		select {
+		case <-done:
+		case <-t.C:
+			return
+		}
+	}
+}
+
+func confirmCloseOptions(parent *mygo.Window, exporting, importing bool) mygo.MessageOptions {
+	o := mygo.MessageOptions{
 		Parent:             parent,
 		Type:               mygo.MessageWarning,
 		Message:            "正在导出视频，确定要关闭吗？",
@@ -626,19 +885,30 @@ func confirmCloseExportOptions(parent *mygo.Window) mygo.MessageOptions {
 		CancelButton:       0,
 		DestructiveButtons: []int{1},
 	}
+	if importing {
+		o.Message = "正在导入素材，确定要关闭吗？"
+		o.Detail = "关闭窗口会中止导入。已导入的文件会保留，下次导入时从中断的地方继续。在导入完成之前，请不要清空存储卡。"
+		o.Buttons[0] = "继续导入"
+		if exporting {
+			o.Message = "正在导入素材和导出视频，确定要关闭吗？"
+			o.Buttons[0] = "继续"
+		}
+	}
+	return o
 }
 
-// confirmClose handles a window close request while an export is running.
+// confirmClose handles a window close request while an export or import is running.
 // It returns true if the window may close, or false to keep it open.
 func (c *Card) confirmClose(parent *mygo.Window, ask func(mygo.MessageOptions) (mygo.MessageResult, error)) bool {
 	c.mu.Lock()
-	if c.exportCancel == nil {
+	exporting, importing := c.exportCancel != nil, c.importCancel != nil
+	if !exporting && !importing {
 		c.mu.Unlock()
 		return true
 	}
 	if c.sessionEnding {
 		c.mu.Unlock()
-		c.stopExport(2 * time.Second)
+		c.stopRuns(2 * time.Second)
 		return true
 	}
 	if c.closingPrompt {
@@ -654,15 +924,15 @@ func (c *Card) confirmClose(parent *mygo.Window, ask func(mygo.MessageOptions) (
 		c.mu.Unlock()
 	}()
 
-	r, err := ask(confirmCloseExportOptions(parent))
+	r, err := ask(confirmCloseOptions(parent, exporting, importing))
 	if err != nil {
-		c.stopExport(2 * time.Second)
+		c.stopRuns(2 * time.Second)
 		return true
 	}
 	if r.Button != 1 {
 		return false
 	}
-	c.stopExport(2 * time.Second)
+	c.stopRuns(2 * time.Second)
 	return true
 }
 
@@ -760,7 +1030,15 @@ func main() {
 
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			{Role: mygo.RoleAppMenu},
-			{Role: mygo.RoleFileMenu},
+			{
+				Label: "文件",
+				Submenu: []*mygo.MenuItem{
+					{ID: "import", Label: "从存储卡导入…", Accelerator: "CmdOrCtrl+I", Click: emitAction("import")},
+					{ID: "format", Label: "清空存储卡（格式化）…", Click: emitAction("format")},
+					mygo.Separator(),
+					{Role: mygo.RoleClose},
+				},
+			},
 			{
 				Label: "编辑",
 				Submenu: []*mygo.MenuItem{

@@ -1,6 +1,7 @@
 import { Channel } from "mygo-runtime";
 import { Card, events, type Library, type LogicalClip, type Photo, type ScanProgress, type Status, type TrashResult, type Volume } from "./mygo";
 import { closeMenu, initExport, isExportMenuOpen, openExportMenu } from "./export";
+import { initImport, isImportSheetOpen, openFormatSheet, openImportSheet } from "./import";
 import { Lightbox } from "./lightbox";
 import { Player } from "./player";
 import {
@@ -83,11 +84,43 @@ function renderSources() {
     sourceSelect.disabled = false;
   }
   sourceSelect.value = state.dir;
+  $("#import").hidden = $("#erase").hidden = !state.volumes.length;
 }
 
 async function refreshVolumes() {
   state.volumes = await Card.volumes();
   renderSources();
+  void updateImportButton();
+}
+
+let importCheck = 0;
+
+/**
+ * Highlights the import button while the card it imports (the one being
+ * viewed, or else the first) has footage not yet on the computer, and shows
+ * "导入完成" once all of it was imported and checked.
+ */
+async function updateImportButton() {
+  const mine = ++importCheck;
+  const volume = state.volumes.find((v) => v.path === state.dir) ?? state.volumes[0];
+  let done = false;
+  if (volume) {
+    try {
+      const dest = store.get<string>("importDir", "") || (await Card.defaultImportDir());
+      const plan = await Card.planImport(volume.path, dest);
+      done = plan.total.files > 0 && plan.new.files + plan.unchecked.files === 0;
+    } catch {
+      done = false; // the folder is out of reach: offer the import
+    }
+  }
+  if (mine !== importCheck) return;
+  const btn = $("#import");
+  btn.classList.toggle("done", done);
+  btn.classList.toggle("primary", !done);
+  btn.querySelector("span")!.textContent = done ? "导入完成" : "导入到电脑…";
+  btn.title = done
+    ? `「${volume!.name}」上的素材都已导入到电脑并核对过。点击可再次核对 (⌘I)`
+    : "把存储卡上的素材复制到电脑并核对 (⌘I)";
 }
 
 function rememberDir(dir: string) {
@@ -99,6 +132,7 @@ async function selectDir(dir: string) {
   state.dir = dir;
   store.set("dir", dir);
   renderSources();
+  void updateImportButton();
   await scan();
 }
 
@@ -571,6 +605,8 @@ $("#choose").addEventListener("click", async () => {
   rememberDir(dir);
   await selectDir(dir);
 });
+$("#import").addEventListener("click", () => void importCard());
+$("#erase").addEventListener("click", () => void formatCard());
 $("#rescan").addEventListener("click", async () => {
   await refreshVolumes();
   if (!state.dir && state.volumes.length) state.dir = state.volumes[0]!.path;
@@ -643,6 +679,30 @@ function focusedCardOr(fallback: HTMLElement): HTMLElement {
   return document.activeElement instanceof HTMLElement && document.activeElement.closest(".card") ? document.activeElement : fallback;
 }
 
+/** Imports the card being viewed, or else the first one there is. */
+async function importCard() {
+  await refreshVolumes();
+  await openImportSheet(
+    state.volumes,
+    state.volumes.find((v) => v.path === state.dir),
+  );
+}
+
+/** Formats the card being viewed, or else the first one there is. */
+async function formatCard() {
+  await refreshVolumes();
+  await openFormatSheet(
+    state.volumes,
+    state.volumes.find((v) => v.path === state.dir),
+  );
+}
+
+/** Whether dir is on the card whose DCIM folder is volume. */
+const onCard = (dir: string, volume: Volume) => {
+  const mount = volume.path.replace(/\/DCIM$/, "");
+  return dir === mount || dir.startsWith(`${mount}/`);
+};
+
 function trashCurrent() {
   if (player?.isOpen) void trashPlayingClip();
   else if (lightbox?.isOpen) void trashShownPhoto();
@@ -650,6 +710,9 @@ function trashCurrent() {
 }
 
 events.cardAction.on((action) => {
+  if (isImportSheetOpen()) return;
+  if (action === "import") return void importCard();
+  if (action === "format") return void formatCard();
   if (action === "undo") void undo();
   else if (action === "trash") trashCurrent();
   else if (action === "selectAll" && !player?.isOpen && !lightbox?.isOpen) selectAll();
@@ -663,6 +726,7 @@ document.addEventListener(
   "keydown",
   (e) => {
     if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+    if (isImportSheetOpen()) return; // the sheet has its own keys
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     // The export menu takes Escape and arrow keys while it is open.
@@ -746,6 +810,38 @@ async function init() {
   if (import.meta.env.DEV) Object.assign(window, { __player: player });
   lightbox = new Lightbox(mediaURL);
   void initExport({ toast });
+  initImport({
+    toast,
+    open: (dir) => {
+      rememberDir(dir);
+      if (player.isOpen) player.close();
+      if (lightbox.isOpen) lightbox.close();
+      void selectDir(dir);
+    },
+    imported: (dir) => {
+      void updateImportButton();
+      if (state.dir === dir || state.dir.startsWith(`${dir}/`)) void scan();
+    },
+    release: (volume) => {
+      if (!onCard(state.dir, volume)) return;
+      if (player.isOpen) player.close();
+      if (lightbox.isOpen) lightbox.close();
+      state.scanSeq++; // a scan of the card still running is dropped
+      state.scanning = false;
+      $("#progress").hidden = true;
+      state.lib = null;
+      render();
+    },
+    formatted: async (volume) => {
+      await refreshVolumes();
+      if (!onCard(state.dir, volume) || state.volumes.some((v) => v.path === state.dir)) return;
+      // The card has nothing to show any more.
+      state.dir = state.volumes[0]?.path ?? "";
+      store.set("dir", state.dir);
+      renderSources();
+      await scan();
+    },
+  });
   await refreshVolumes();
   const known = new Set([...state.volumes.map((v) => v.path), ...state.recentDirs]);
   if (!state.dir || !known.has(state.dir)) state.dir = state.volumes[0]?.path ?? "";

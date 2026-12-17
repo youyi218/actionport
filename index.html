@@ -15,6 +15,15 @@
           <button id="rescan" class="btn icon" title="重新扫描" aria-label="重新扫描">
             <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" /></svg>
           </button>
+          <button id="import" class="btn primary" title="把存储卡上的素材复制到电脑并核对 (⌘I)" hidden>
+            <svg class="import-icon" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+            <svg class="done-icon" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <span>导入到电脑…</span>
+          </button>
+          <button id="erase" class="btn" title="格式化存储卡，抹掉上面的全部内容。会先检查素材是否都已导入" hidden>
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+            <span>清空存储卡…</span>
+          </button>
         </div>
         <nav class="tabs" role="tablist">
           <button role="tab" data-tab="videos" class="active">视频<span id="count-videos"></span></button>
@@ -162,14 +171,32 @@
     </section>
 
     <div id="export-menu" class="export-menu" role="menu" hidden></div>
-    <div id="export-panel" class="export-panel" role="status" hidden>
-      <div class="export-head">
-        <span id="export-title"></span>
-        <span id="export-pct"></span>
+    <div class="panels">
+      <div id="import-panel" class="panel" role="status" hidden>
+        <div class="panel-head">
+          <span id="import-title" class="panel-title"></span>
+          <span id="import-pct" class="panel-pct"></span>
+        </div>
+        <div class="bar"><div></div></div>
+        <div class="panel-foot">
+          <span id="import-detail"></span>
+          <button id="import-cancel" class="btn ghost small">取消导入</button>
+        </div>
       </div>
-      <div class="bar"><div></div></div>
-      <button id="export-cancel" class="btn ghost small">取消导出</button>
+      <div id="export-panel" class="panel" role="status" hidden>
+        <div class="panel-head">
+          <span id="export-title" class="panel-title"></span>
+          <span id="export-pct" class="panel-pct"></span>
+        </div>
+        <div class="bar"><div></div></div>
+        <div class="panel-foot">
+          <span></span>
+          <button id="export-cancel" class="btn ghost small">取消导出</button>
+        </div>
+      </div>
     </div>
+
+    <dialog id="import-sheet" class="sheet"></dialog>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden>
       <span></span>

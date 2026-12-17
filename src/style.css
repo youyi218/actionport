@@ -623,12 +623,21 @@ select.rate.changed { color: var(--fg); }
 .menu-item span.warn { color: var(--warn); }
 .menu-item:hover span, .menu-item:focus-visible span { color: rgba(255, 255, 255, 0.85); }
 
-.export-panel {
+/* ---------- progress of exports and imports ---------- */
+
+.panels {
   position: fixed;
   right: 20px;
   bottom: 20px;
   z-index: 35;
-  width: 300px;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* Above the player's controls while one is open. */
+.player:not([hidden]) ~ .panels { bottom: 110px; }
+.panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -641,11 +650,72 @@ select.rate.changed { color: var(--fg); }
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
   font-size: 12px;
 }
-.export-head { display: flex; justify-content: space-between; gap: 10px; }
-#export-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#export-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
-.export-panel .bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-.export-panel .bar div { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
-.export-panel .btn { align-self: flex-end; }
-/* Above the player's controls while one is open. */
-.player:not([hidden]) ~ .export-panel { bottom: 110px; }
+.panel-head, .panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.panel-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-pct, .panel-foot span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.panel .bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.panel .bar div { height: 100%; width: 0; background: var(--accent); transition: width 0.3s; }
+
+/* ---------- import ---------- */
+
+.btn.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 500; }
+.btn.primary:hover:not(:disabled) { background: #2b95ff; }
+/* The import button once everything on the card is on the computer. */
+#import .done-icon { display: none; color: #30d158; }
+#import.done .done-icon { display: block; }
+#import.done .import-icon { display: none; }
+/* In a narrow window the card buttons keep only their icons. */
+@media (max-width: 880px) {
+  #import span, #erase span { display: none; }
+  #import, #erase { padding: 0; width: 30px; justify-content: center; }
+}
+
+.sheet {
+  width: min(480px, calc(100vw - 40px));
+  max-height: calc(100vh - 80px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #1c1c20;
+  color: var(--fg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  line-height: 1.5;
+}
+.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
+.sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.sheet-head > span { color: var(--muted); }
+.sheet .ok { color: #30d158; }
+.sheet .warn { color: var(--warn); }
+.sheet-summary { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.sheet-summary strong { font-size: 15px; font-weight: 600; }
+.sheet-summary span:not(.warn) { color: var(--muted); }
+.sheet-folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.sheet-folder > div { display: flex; flex-direction: column; min-width: 0; }
+.sheet-folder strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-folder small { color: var(--muted); min-height: 1.5em; }
+.sheet .menu-option { margin: 0; }
+.sheet-note { margin: 0; font-size: 12px; color: var(--muted); }
+.sheet-failed {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 8px 12px 8px 26px;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  font-size: 12px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.sheet-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+/* A side action, on the far left of the buttons. */
+.sheet-buttons .sheet-aside { margin-right: auto; }
