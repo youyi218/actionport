@@ -1,9 +1,9 @@
 import { defineConfig } from "mygo-cli";
 
 export default defineConfig({
-  name: "DJI Preview",
-  identifier: "dev.youyi.dji-preview",
-  version: "1.0.0",
+  name: "ActionPort",
+  identifier: "dev.youyi.actionport",
+  version: "1.0.1",
   license: "GPL-3.0-only",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.

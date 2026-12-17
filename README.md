@@ -1,4 +1,4 @@
-# DJI Preview
+# ActionPort
 
 在 Mac 上浏览、挑选、导入和导出 DJI 相机存储卡里的素材。
 
@@ -23,19 +23,19 @@ ffmpeg 已经内置在 App 里，不需要另外安装。
 
 ## 安装
 
-1. 在 [Releases](../../releases) 页面下载最新的 `dji-preview-x.y.z-arm64.dmg`。
-2. 打开 dmg，把 **DJI Preview** 拖进「应用程序」文件夹。
+1. 在 [Releases](../../releases) 页面下载最新的 `actionport-x.y.z-arm64.dmg`。
+2. 打开 dmg，把 **ActionPort** 拖进「应用程序」文件夹。
 3. 第一次打开时，macOS 会提示无法验证开发者，因为这个 App 没有经过 Apple 公证。处理方法：
-   - 打开「系统设置 → 隐私与安全性」，在页面下方找到 DJI Preview，点「仍要打开」。
+   - 打开「系统设置 → 隐私与安全性」，在页面下方找到 ActionPort，点「仍要打开」。
    - 如果提示「已损坏，无法打开」，在终端运行下面这行命令，再打开 App：
 
      ```sh
-     xattr -dr com.apple.quarantine "/Applications/DJI Preview.app"
+     xattr -dr com.apple.quarantine "/Applications/ActionPort.app"
      ```
 
 ## 推荐工作流程
 
-1. 插上存储卡，打开 DJI Preview。
+1. 插上存储卡，打开 ActionPort。
 2. 浏览素材，把明显的废片删掉。
 3. 点「导入到电脑…」（⌘I），等导入完成并显示「可以放心清卡」。
 4. 在 `影片/DJI 素材` 里抽查几条视频，重要的素材再备份一份到移动硬盘。
@@ -66,10 +66,12 @@ DJI_FFMPEG_DIR=$PWD/resources/darwin-arm64/bin go test ./internal/export   # 用
 
 ## 许可证
 
-DJI Preview 以 [GPL-3.0](LICENSE) 授权。
+ActionPort 以 [GPL-3.0](LICENSE) 授权。
 
 ## 第三方软件
 
 App 内置的 ffmpeg 和 ffprobe 来自 [FFmpeg](https://ffmpeg.org)，以 LGPL 2.1 或更新版本授权。它们是用 `scripts/build-ffmpeg.sh` 从官方源码编译的，没有启用 GPL 或非自由组件。许可证文本在 App 的 `Contents/Resources/licenses/ffmpeg` 里，对应版本的源码和每个版本的安装包一起放在 Releases 页面。
 
-DJI 是 SZ DJI Technology Co., Ltd. 的商标。本项目与 DJI 没有任何关联。
+ActionPort 1.0.0 发布时叫 DJI Preview，为了避免和 DJI 的商标混淆改了名字。
+
+DJI 是 SZ DJI Technology Co., Ltd. 的商标。本项目与 DJI 没有任何关联，也没有得到 DJI 的认可。

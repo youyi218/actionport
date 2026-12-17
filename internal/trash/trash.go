@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"dji-preview/internal/library"
+	"actionport/internal/library"
 )
 
 // Mover moves a file to the trash and returns where it landed there.

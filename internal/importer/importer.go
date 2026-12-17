@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"dji-preview/internal/library"
+	"actionport/internal/library"
 )
 
 // indexDir holds copies of the camera's own database, which has the

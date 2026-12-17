@@ -17,14 +17,14 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"dji-preview/internal/disk"
-	"dji-preview/internal/exif"
-	"dji-preview/internal/export"
-	"dji-preview/internal/ff"
-	"dji-preview/internal/importer"
-	"dji-preview/internal/library"
-	"dji-preview/internal/server"
-	"dji-preview/internal/trash"
+	"actionport/internal/disk"
+	"actionport/internal/exif"
+	"actionport/internal/export"
+	"actionport/internal/ff"
+	"actionport/internal/importer"
+	"actionport/internal/library"
+	"actionport/internal/server"
+	"actionport/internal/trash"
 )
 
 // Card is what the page calls: it finds cards, scans them, serves their
@@ -969,7 +969,7 @@ func main() {
 	if err != nil {
 		cacheRoot = os.TempDir()
 	}
-	cacheDir := filepath.Join(cacheRoot, "dji-preview")
+	cacheDir := filepath.Join(cacheRoot, "actionport")
 	media, err := server.Start(tools, cacheDir)
 	if err != nil {
 		log.Fatal(err)
@@ -993,7 +993,7 @@ func main() {
 
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           "DJI Preview",
+			Title:           "ActionPort",
 			Width:           1280,
 			Height:          820,
 			MinWidth:        720,

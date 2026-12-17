@@ -13,5 +13,5 @@ import (
 func init() {
 	// Native save and folder panels cannot be driven by automation: with
 	// this set, exports go straight to the folder it names.
-	exportDirForTests = os.Getenv("DJI_PREVIEW_EXPORT_DIR")
+	exportDirForTests = os.Getenv("ACTIONPORT_EXPORT_DIR")
 }

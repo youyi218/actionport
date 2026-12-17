@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"dji-preview/internal/ff"
-	"dji-preview/internal/library"
+	"actionport/internal/ff"
+	"actionport/internal/library"
 )
 
 func TestMediaRangeAndToken(t *testing.T) {

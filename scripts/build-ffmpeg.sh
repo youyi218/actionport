@@ -4,14 +4,14 @@
 #
 # The build is LGPL: no GPL or non-free parts and no third-party libraries.
 # It uses only what FFmpeg has built in plus macOS's VideoToolbox and
-# AudioToolbox, which is all DJI Preview needs (H.264/HEVC/AAC decoding,
+# AudioToolbox, which is all ActionPort needs (H.264/HEVC/AAC decoding,
 # the videotoolbox encoders, JPEG thumbnails, scaling).
 #
 #   scripts/build-ffmpeg.sh            # FFmpeg 9.1
 #   FFMPEG_VERSION=9.0.3 scripts/build-ffmpeg.sh
 #
 # Output: resources/darwin-arm64/bin/{ffmpeg,ffprobe}, which `mygo build`
-# copies into DJI Preview.app/Contents/Resources/bin, and the licenses in
+# copies into ActionPort.app/Contents/Resources/bin, and the licenses in
 # resources/licenses/ffmpeg. The source archive stays in .ffmpeg-build; a
 # release must offer it next to the app.
 set -eu

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "dji-preview",
+      "name": "actionport",
       "dependencies": {
         "mygo-runtime": "^0.10.0",
       },

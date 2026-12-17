@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"dji-preview/internal/ff"
-	"dji-preview/internal/library"
+	"actionport/internal/ff"
+	"actionport/internal/library"
 )
 
 // entry is a file the page may load.

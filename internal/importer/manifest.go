@@ -9,7 +9,9 @@ import (
 
 // manifestName is a hidden file in the import folder that remembers what was
 // imported, so that a later import recognizes it without reading it all
-// again, and can tell a file deleted since from one never imported.
+// again, and can tell a file deleted since from one never imported. The name
+// is from before the app was renamed ActionPort; it stays so that folders
+// imported by 1.0.0 keep their history.
 const manifestName = ".dji-preview-import.json"
 
 // record is one imported file.

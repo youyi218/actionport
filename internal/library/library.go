@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"dji-preview/internal/ff"
+	"actionport/internal/ff"
 )
 
 // VideoSegment is one .MP4 file on the card.

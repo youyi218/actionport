@@ -1,4 +1,4 @@
-module dji-preview
+module actionport
 
 go 1.27.3
 

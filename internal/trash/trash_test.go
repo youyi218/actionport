@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"dji-preview/internal/library"
+	"actionport/internal/library"
 )
 
 // fakeTrash moves files into dir, failing for names in fail.

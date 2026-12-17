@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"dji-preview/internal/ff"
-	"dji-preview/internal/library"
+	"actionport/internal/ff"
+	"actionport/internal/library"
 )
 
 // Preset is a target format.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"dji-preview/internal/ff"
+	"actionport/internal/ff"
 )
 
 // CachedProber remembers probe results on disk, keyed by path, size and

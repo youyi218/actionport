@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"dji-preview/internal/ff"
+	"actionport/internal/ff"
 )
 
 func TestParseDJIName(t *testing.T) {
