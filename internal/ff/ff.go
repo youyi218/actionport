@@ -1,4 +1,5 @@
-// Package ff locates and runs the system's ffmpeg and ffprobe.
+// Package ff locates and runs ffmpeg and ffprobe: the app's own, or else the
+// system's.
 package ff
 
 import (
@@ -30,7 +31,27 @@ var fallbackDirs = []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/b
 
 // Locate finds ffmpeg and ffprobe on PATH or in the usual Homebrew locations.
 func Locate() Tools {
+	return LocateIn("")
+}
+
+// LocateIn prefers the ffmpeg and ffprobe in dir, those the app ships with,
+// and otherwise does as Locate. Both come from the same place.
+func LocateIn(dir string) Tools {
+	if dir != "" {
+		t := Tools{FFmpeg: executable(filepath.Join(dir, "ffmpeg")), FFprobe: executable(filepath.Join(dir, "ffprobe"))}
+		if t.OK() {
+			return t
+		}
+	}
 	return Tools{FFmpeg: find("ffmpeg"), FFprobe: find("ffprobe")}
+}
+
+// executable is path if it is an executable file, else "".
+func executable(path string) string {
+	if st, err := os.Stat(path); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+		return path
+	}
+	return ""
 }
 
 func find(name string) string {
@@ -41,8 +62,7 @@ func find(name string) string {
 		return p
 	}
 	for _, dir := range fallbackDirs {
-		p := filepath.Join(dir, name)
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Mode()&0o111 != 0 {
+		if p := executable(filepath.Join(dir, name)); p != "" {
 			return p
 		}
 	}

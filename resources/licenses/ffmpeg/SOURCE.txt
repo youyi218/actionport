@@ -1,0 +1,4 @@
+FFmpeg 9.1, built by scripts/build-ffmpeg.sh from
+https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+
+configure --arch=arm64 --cc=clang --extra-cflags='-mmacosx-version-min=12.0' --extra-ldflags='-mmacosx-version-min=12.0' --disable-autodetect --enable-videotoolbox --enable-audiotoolbox --enable-zlib --enable-pthreads --disable-ffplay --disable-doc --disable-debug --disable-network --disable-indevs --disable-outdevs

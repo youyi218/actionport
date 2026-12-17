@@ -150,9 +150,18 @@ func TestFreeName(t *testing.T) {
 
 // TestRun exports two real segments with every preset; it needs ffmpeg.
 func TestRun(t *testing.T) {
+	// tools makes the sample clips, with encoders the app's own ffmpeg
+	// lacks; app exports them. DJI_FFMPEG_DIR=resources/darwin-arm64/bin
+	// tests the ffmpeg the app ships with.
 	tools := ff.Locate()
 	if !tools.OK() {
 		t.Skip("ffmpeg not installed")
+	}
+	app := tools
+	if dir := os.Getenv("DJI_FFMPEG_DIR"); dir != "" {
+		if app = ff.LocateIn(dir); app.FFmpeg != filepath.Join(dir, "ffmpeg") {
+			t.Fatalf("no ffmpeg in %s", dir)
+		}
 	}
 	if testing.Short() {
 		t.Skip("encodes video")
@@ -185,13 +194,13 @@ func TestRun(t *testing.T) {
 		t.Run(p.ID, func(t *testing.T) {
 			out := filepath.Join(dir, FileName(clip, p, Options{}))
 			var last float64
-			if err := Run(context.Background(), tools, clip, p, Options{}, out, func(f float64) { last = f }); err != nil {
+			if err := Run(context.Background(), app, clip, p, Options{}, out, func(f float64) { last = f }); err != nil {
 				t.Fatal(err)
 			}
 			if last != 1 {
 				t.Errorf("last progress %v, want 1", last)
 			}
-			r, err := tools.Probe(context.Background(), out)
+			r, err := app.Probe(context.Background(), out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,7 +230,7 @@ func TestRun(t *testing.T) {
 		cancel()
 		out := filepath.Join(dir, "canceled.mp4")
 		p, _ := Find("h264-1080")
-		if err := Run(ctx, tools, clip, p, Options{}, out, nil); err == nil {
+		if err := Run(ctx, app, clip, p, Options{}, out, nil); err == nil {
 			t.Fatal("canceled export succeeded")
 		}
 		if _, err := os.Stat(out); err == nil {
@@ -255,10 +264,10 @@ func TestRun(t *testing.T) {
 			Segments: []library.VideoSegment{{Path: path, Duration: r.Duration, Video: r.Video}}}
 		p, _ := Find("hevc-1080")
 		dst := filepath.Join(dir, "hlg_out.mp4")
-		if err := Run(context.Background(), tools, c, p, Options{}, dst, nil); err != nil {
+		if err := Run(context.Background(), app, c, p, Options{}, dst, nil); err != nil {
 			t.Fatal(err)
 		}
-		got, err := tools.Probe(context.Background(), dst)
+		got, err := app.Probe(context.Background(), dst)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,10 +296,10 @@ func TestRun(t *testing.T) {
 			want float64
 		}{{Options{}, 60}, {Options{KeepFrameRate: true}, 120}} {
 			dst := filepath.Join(dir, fmt.Sprintf("fast_%v.mp4", tc.opts.KeepFrameRate))
-			if err := Run(context.Background(), tools, c, p, tc.opts, dst, nil); err != nil {
+			if err := Run(context.Background(), app, c, p, tc.opts, dst, nil); err != nil {
 				t.Fatal(err)
 			}
-			got, err := tools.Probe(context.Background(), dst)
+			got, err := app.Probe(context.Background(), dst)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -306,10 +315,10 @@ func TestRun(t *testing.T) {
 			p, _ := Find(id)
 			o := Options{Start: 1, End: 3}
 			out := filepath.Join(dir, "trim_"+FileName(clip, p, o))
-			if err := Run(context.Background(), tools, clip, p, o, out, nil); err != nil {
+			if err := Run(context.Background(), app, clip, p, o, out, nil); err != nil {
 				t.Fatal(err)
 			}
-			r, err := tools.Probe(context.Background(), out)
+			r, err := app.Probe(context.Background(), out)
 			if err != nil {
 				t.Fatal(err)
 			}

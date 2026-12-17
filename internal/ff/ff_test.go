@@ -1,6 +1,10 @@
 package ff
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestParseProbe(t *testing.T) {
 	out := []byte(`{
@@ -51,5 +55,24 @@ func TestBitDepth(t *testing.T) {
 		if got := bitDepth(c.pix, c.raw); got != c.want {
 			t.Errorf("bitDepth(%q, %q) = %d, want %d", c.pix, c.raw, got, c.want)
 		}
+	}
+}
+
+func TestLocateInPrefersBundled(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := LocateIn(dir); got.FFmpeg != filepath.Join(dir, "ffmpeg") || got.FFprobe != filepath.Join(dir, "ffprobe") {
+		t.Fatalf("bundled tools not used: %+v", got)
+	}
+	// With one of them missing, both come from the system.
+	if err := os.Remove(filepath.Join(dir, "ffprobe")); err != nil {
+		t.Fatal(err)
+	}
+	if got := LocateIn(dir); got.FFmpeg == filepath.Join(dir, "ffmpeg") {
+		t.Fatalf("mixed bundled and system tools: %+v", got)
 	}
 }

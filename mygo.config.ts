@@ -3,7 +3,8 @@ import { defineConfig } from "mygo-cli";
 export default defineConfig({
   name: "DJI Preview",
   identifier: "dev.youyi.dji-preview",
-  version: "0.1.0",
+  version: "1.0.0",
+  license: "GPL-3.0-only",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.
   devUrl: "http://localhost:5173",

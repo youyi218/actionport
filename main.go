@@ -958,7 +958,13 @@ func (c *Card) RevealInFinder(path string) {
 }
 
 func main() {
-	tools := ff.Locate()
+	// The ffmpeg built in, from resources/darwin-arm64/bin, or Homebrew's.
+	var bundled string
+	if res, err := mygo.App.Path(mygo.PathResources); err == nil {
+		bundled = filepath.Join(res, "bin")
+	}
+	tools := ff.LocateIn(bundled)
+	log.Printf("ffmpeg: %s", tools.FFmpeg)
 	cacheRoot, err := os.UserCacheDir()
 	if err != nil {
 		cacheRoot = os.TempDir()
